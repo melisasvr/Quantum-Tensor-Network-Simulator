@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Quantum Tensor Network Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:     #06091a;
+    --surf:   #0c1228;
+    --border: #1a2744;
+    --text:   #e2e8f0;
+    --muted:  #64748b;
+    --violet: #a78bfa;
+    --cyan:   #22d3ee;
+    --amber:  #fbbf24;
+    --green:  #34d399;
+    --red:    #f87171;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+  }
+
+  header {
+    background: var(--surf);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  header .icon { font-size: 22px; }
+  header h1   { font-size: 15px; font-weight: 800; color: var(--violet); letter-spacing: -.4px; }
+  header p    { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  .layout {
+    display: flex;
+    height: calc(100vh - 52px);
+    overflow: hidden;
+  }
+
+  .left {
+    width: 230px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 12px;
+  }
+
+  .slab {
+    background: var(--surf);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px;
+    margin-bottom: 10px;
+  }
+  .slab-title {
+    font-size: 9px; font-weight: 700; letter-spacing: 1px;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+  }
+
+  .opt {
+    padding: 5px 8px; border-radius: 6px; margin-bottom: 3px;
+    cursor: pointer; border: 1px solid transparent; transition: all .15s;
+  }
+  .opt:hover { background: rgba(167,139,250,.1); }
+  .opt.active-v { background: rgba(167,139,250,.15); border-color: var(--violet); color: var(--violet); font-weight: 600; }
+  .opt.active-c { background: rgba(34,211,238,.12); border-color: var(--cyan); color: var(--cyan); }
+  .opt-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
+
+  .slider-row { margin-bottom: 10px; }
+  .slider-lbl { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .slider-lbl span:first-child { font-size: 11px; color: var(--muted); }
+  .slider-lbl .val { font-size: 11px; color: var(--cyan); font-family: monospace; }
+  input[type=range] { width: 100%; accent-color: var(--violet); height: 3px; cursor: pointer; }
+
+  #runBtn {
+    width: 100%; padding: 10px 0; border-radius: 8px;
+    font-size: 13px; font-weight: 700; cursor: pointer; border: none;
+    background: var(--violet); color: #fff; letter-spacing: .3px; transition: all .2s;
+  }
+  #runBtn:disabled { background: var(--muted); cursor: not-allowed; }
+  #runBtn:not(:disabled):hover { background: #c4b5fd; }
+  #simInfo { margin-top: 10px; font-size: 10px; color: var(--muted); line-height: 1.8; }
+
+  .main { flex: 1; overflow-y: auto; padding: 14px; min-width: 0; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab-btn {
+    padding: 6px 14px; border-radius: 6px; font-size: 12px;
+    cursor: pointer; border: none; transition: all .15s;
+    background: var(--border); color: var(--muted); font-weight: 400;
+  }
+  .tab-btn.active { background: var(--violet); color: #fff; font-weight: 700; }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .card {
+    background: var(--surf); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px; margin-bottom: 12px;
+  }
+  .card-title { font-weight: 700; margin-bottom: 12px; font-size: 13px; }
+
+  .empty {
+    background: var(--surf); border: 1px dashed var(--border);
+    border-radius: 10px; padding: 60px 20px; text-align: center; color: var(--muted);
+  }
+  .empty .big { font-size: 40px; margin-bottom: 12px; }
+  .empty strong { color: var(--violet); }
+
+  #progress {
+    display: none; height: 3px;
+    background: linear-gradient(90deg, var(--violet), var(--cyan));
+    border-radius: 2px; margin-bottom: 12px;
+    animation: pulse 1s infinite alternate;
+  }
+  @keyframes pulse { from { opacity:.6; } to { opacity:1; } }
+
+  #heatCanvas {
+    display: block; border-radius: 6px;
+    image-rendering: pixelated; max-width: 100%;
+  }
+
+  .legend-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .legend-grad {
+    width: 100px; height: 8px;
+    background: linear-gradient(to right,#0000dc,#dcdcdc,#dc0000); border-radius: 3px;
+  }
+  .note { font-size: 10px; color: var(--muted); margin-top: 6px; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="icon">⚛</span>
+  <div>
+    <h1>Quantum Tensor Network Simulator</h1>
+    <p>Suzuki-Trotter exact dynamics · Entanglement entropy · MBL · DQPTs</p>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- LEFT PANEL -->
+  <div class="left">
+
+    <div class="slab">
+      <div class="slab-title">Model</div>
+      <div class="opt active-v" data-model="xxz" onclick="selectModel(this)">
+        Heisenberg XXZ<div class="opt-sub">Exchange spin chain</div>
+      </div>
+      <div class="opt" data-model="mbl" onclick="selectModel(this)">
+        MBL Disorder<div class="opt-sub">W &gt; 2 → localized</div>
+      </div>
+      <div class="opt" data-model="tfim" onclick="selectModel(this)">
+        Transverse Ising<div class="opt-sub">DQPT at Γ/J = 1</div>
+      </div>
+    </div>
+
+    <div class="slab">
+      <div class="slab-title">Parameters</div>
+
+      <div class="slider-row">
+        <div class="slider-lbl"><span>Sites N</span><span class="val" id="lblN">6 spins</span></div>
+        <input type="range" id="slN" min="4" max="8" step="2" value="6" oninput="updateLabel('N')"/>
+      </div>
+      <div class="slider-row">
+        <div class="slider-lbl"><span>Coupling J</span><span class="val" id="lblJ">1.00</span></div>
+        <input type="range" id="slJ" min="0.2" max="3" step="0.1" value="1" oninput="updateLabel('J')"/>
+      </div>
+      <div class="slider-row" id="rowDelta">
+        <div class="slider-lbl"><span>Anisotropy Δ</span><span class="val" id="lblDelta">1.00</span></div>
+        <input type="range" id="slDelta" min="-1" max="2" step="0.1" value="1" oninput="updateLabel('Delta')"/>
+      </div>
+      <div class="slider-row" id="rowW" style="display:none">
+        <div class="slider-lbl"><span>Disorder W</span><span class="val" id="lblW">3.00</span></div>
+        <input type="range" id="slW" min="0" max="6" step="0.2" value="3" oninput="updateLabel('W')"/>
+      </div>
+      <div class="slider-row" id="rowGamma" style="display:none">
+        <div class="slider-lbl"><span>Trans. field Γ</span><span class="val" id="lblGamma">0.50</span></div>
+        <input type="range" id="slGamma" min="0" max="3" step="0.1" value="0.5" oninput="updateLabel('Gamma')"/>
+      </div>
+      <div class="slider-row">
+        <div class="slider-lbl"><span>Max time T</span><span class="val" id="lblTmax">8.0 ℏ/J</span></div>
+        <input type="range" id="slTmax" min="2" max="16" step="0.5" value="8" oninput="updateLabel('Tmax')"/>
+      </div>
+    </div>
+
+    <div class="slab">
+      <div class="slab-title">Initial State</div>
+      <div class="opt active-c" data-state="neel"   onclick="selectState(this)">Néel |↑↓↑↓…⟩</div>
+      <div class="opt"          data-state="allup"  onclick="selectState(this)">All-up |↑↑…↑⟩</div>
+      <div class="opt"          data-state="domain" onclick="selectState(this)">Domain wall</div>
+    </div>
+
+    <button id="runBtn" onclick="startSim()">▶ Run Simulation</button>
+    <div id="simInfo"></div>
+
+  </div>
+
+  <!-- MAIN AREA -->
+  <div class="main">
+
+    <div id="progress"></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('ent',this)">🔗 Entanglement</button>
+      <button class="tab-btn"        onclick="switchTab('spin',this)">🌀 Spin Dynamics</button>
+      <button class="tab-btn"        onclick="switchTab('los',this)">🌊 Loschmidt</button>
+    </div>
+
+    <div class="empty" id="emptyState">
+      <div class="big">⚛</div>
+      <div>Configure parameters and click <strong>Run Simulation</strong></div>
+      <div style="margin-top:8px;font-size:11px">
+        2nd-order Suzuki-Trotter · Entanglement entropy via Jacobi diag(ρ_A) · DQPTs
+      </div>
+    </div>
+
+    <!-- ENTANGLEMENT -->
+    <div class="panel" id="panelEnt">
+      <div class="card">
+        <div class="card-title" style="color:var(--violet)">Midchain Entanglement Entropy S(t)</div>
+        <canvas id="chartEnt" height="220"></canvas>
+        <div class="note">Solid violet: S_mid(t) · Dashed amber: volume-law upper bound (N/2)·ln2</div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--cyan)">Entropy Profile S(bond) — Light-Cone Propagation</div>
+        <canvas id="chartProf" height="190"></canvas>
+        <div class="note">Each line = entropy profile at a different time snapshot. Spreading = entanglement light cone.</div>
+      </div>
+    </div>
+
+    <!-- SPIN DYNAMICS -->
+    <div class="panel" id="panelSpin">
+      <div class="card">
+        <div class="card-title" style="color:var(--amber)">⟨Sz_i⟩(t) Spacetime Heatmap</div>
+        <canvas id="heatCanvas"></canvas>
+        <div class="legend-bar">
+          <div class="legend-grad"></div>
+          <span class="note">⟨Sz⟩: −½ (blue) → 0 (white) → +½ (red)</span>
+        </div>
+        <div class="note" style="margin-top:6px">Rows: time top→bottom · Columns: site index</div>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--amber)">⟨Sz_i⟩ at Final Time</div>
+        <canvas id="chartMagFinal" height="160"></canvas>
+      </div>
+    </div>
+
+    <!-- LOSCHMIDT -->
+    <div class="panel" id="panelLos">
+      <div class="card">
+        <div class="card-title" style="color:var(--green)">Loschmidt Echo L(t) = |⟨ψ(0)|ψ(t)⟩|²</div>
+        <canvas id="chartLos" height="200"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title" style="color:var(--cyan)">Return Rate r(t) = −ln L(t)/N — Kinks = DQPTs</div>
+        <canvas id="chartRR" height="170"></canvas>
+        <div class="note">
+          Non-analyticities (cusps) in r(t) signal Dynamical Quantum Phase Transitions.<br>
+          Try: Transverse Ising model, Γ = 2, all-up initial state.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ================================================================
+// QUANTUM SIMULATION ENGINE
+// ================================================================
+
+/**
+ * Jacobi eigenvalue algorithm for a real symmetric n×n matrix.
+ * Input: flat Float64Array of length n*n (row-major).
+ * Returns: array of n eigenvalues (unsorted).
+ */
+function jacobiEig(Ain, n) {
+  const a = Float64Array.from(Ain);
+  for (let sweep = 0; sweep < 35; sweep++) {
+    let maxV = 0, p = 0, q = 1;
+    for (let i = 0; i < n - 1; i++)
+      for (let j = i + 1; j < n; j++) {
+        const v = Math.abs(a[i*n+j]);
+        if (v > maxV) { maxV = v; p = i; q = j; }
+      }
+    if (maxV < 1e-12) break;
+    const Apq = a[p*n+q], App = a[p*n+p], Aqq = a[q*n+q];
+    const tau = (Aqq - App) / (2 * Apq);
+    const t   = Math.sign(tau) / (Math.abs(tau) + Math.sqrt(1 + tau*tau));
+    const c   = 1 / Math.sqrt(1 + t*t), s = t * c;
+    a[p*n+p] = App - t*Apq;
+    a[q*n+q] = Aqq + t*Apq;
+    a[p*n+q] = 0;
+    a[q*n+p] = 0;
+    for (let r = 0; r < n; r++) {
+      if (r === p || r === q) continue;
+      const Apr = a[p*n+r], Aqr = a[q*n+r];
+      a[p*n+r] = c*Apr - s*Aqr;  a[r*n+p] = a[p*n+r];
+      a[q*n+r] = s*Apr + c*Aqr;  a[r*n+q] = a[q*n+r];
+    }
+  }
+  return Array.from({length: n}, (_, i) => a[i*n+i]);
+}
+
+/**
+ * Von Neumann entanglement entropy S(ρ_A) at a bipartition cut after `bond`.
+ * State: re/im = Float64Arrays of length 2^N.
+ * Bit ordering: bit i of index = spin at site i (0=up, 1=down).
+ * Bipartition: A = sites 0..bond, B = sites bond+1..N-1.
+ * Method: build ρ_A = M M†, embed in real-symmetric matrix, Jacobi diag.
+ */
+function vonNeumannS(re, im, N, bond) {
+  const dimA = 1 << (bond + 1);
+  const dimB = 1 << (N - bond - 1);
+
+  // ρ_A[a,b] = Σ_j ψ[a+j*dimA] * conj(ψ[b+j*dimA])
+  const rr = new Float64Array(dimA * dimA);
+  const ri = new Float64Array(dimA * dimA);
+  for (let j = 0; j < dimB; j++) {
+    for (let a = 0; a < dimA; a++) {
+      const ra = re[a + j*dimA], ia = im[a + j*dimA];
+      if (Math.abs(ra) + Math.abs(ia) < 1e-16) continue;
+      for (let b = 0; b < dimA; b++) {
+        rr[a*dimA+b] += ra*re[b+j*dimA] + ia*im[b+j*dimA];
+        ri[a*dimA+b] += ia*re[b+j*dimA] - ra*im[b+j*dimA];
+      }
+    }
+  }
+
+  // Real-symmetric embedding: [[Re ρ, -Im ρ],[Im ρ, Re ρ]]
+  // Eigenvalues = eigenvalues of ρ_A, each with multiplicity 2.
+  const m = 2 * dimA;
+  const A = new Float64Array(m * m);
+  for (let i = 0; i < dimA; i++) {
+    for (let j = 0; j < dimA; j++) {
+      A[i*m+j]             =  rr[i*dimA+j];
+      A[i*m+(dimA+j)]      = -ri[i*dimA+j];
+      A[(dimA+i)*m+j]      =  ri[i*dimA+j];
+      A[(dimA+i)*m+(dimA+j)] = rr[i*dimA+j];
+    }
+  }
+
+  const eigs = jacobiEig(A, m);
+
+  // S = -Σ λ log λ  (divide by 2 because each eigenvalue appears twice)
+  let S = 0;
+  for (const lam of eigs) {
+    const l = Math.max(lam, 0);
+    if (l > 1e-12) S -= l * Math.log(l);
+  }
+  return Math.max(S / 2, 0);
+}
+
+/** Local magnetization <Sz_i> for all sites. */
+function localMag(re, im, N) {
+  const dim = 1 << N;
+  const mag = new Float64Array(N);
+  for (let mask = 0; mask < dim; mask++) {
+    const p = re[mask]**2 + im[mask]**2;
+    if (p < 1e-16) continue;
+    for (let i = 0; i < N; i++)
+      mag[i] += (((mask >> i) & 1) === 0 ? 0.5 : -0.5) * p;
+  }
+  return Array.from(mag);
+}
+
+/** Loschmidt echo |<ψ(0)|ψ(t)>|² */
+function echoVal(re0, im0, re, im) {
+  let rp = 0, ip = 0;
+  for (let i = 0; i < re.length; i++) {
+    rp += re0[i]*re[i] + im0[i]*im[i];
+    ip += re0[i]*im[i] - im0[i]*re[i];
+  }
+  return rp*rp + ip*ip;
+}
+
+/**
+ * Analytical two-site gate for XXZ bond Hamiltonian:
+ *   h = J (Sx⊗Sx + Sy⊗Sy + Delta Sz⊗Sz)
+ * in basis {|↑↑⟩, |↑↓⟩, |↓↑⟩, |↓↓⟩}.
+ * Returns [Gr, Gi]: two Float64Arrays of length 16 (4×4 gate, row-major).
+ */
+function xxzGate(J, Delta, dt) {
+  const phi = J * Delta * dt / 4;
+  const ang = J * dt / 2;
+  const emr =  Math.cos(phi), emi = -Math.sin(phi);  // exp(-i phi): ↑↑ and ↓↓ blocks
+  const epr =  Math.cos(phi), epi =  Math.sin(phi);  // exp(+i phi): mixing block
+  const c   =  Math.cos(ang), s   =  Math.sin(ang);
+  const u11r = epr*c, u11i = epi*c;       // exp(+i phi) * cos(ang)
+  const u12r = epi*s, u12i = -epr*s;      // -i * exp(+i phi) * sin(ang)
+  const Gr = new Float64Array(16), Gi = new Float64Array(16);
+  // G[beta*4 + alpha], basis alpha/beta = 2*s_i + s_{i+1}
+  Gr[0]  = emr; Gi[0]  = emi;  // |↑↑⟩→|↑↑⟩
+  Gr[5]  = u11r; Gi[5]  = u11i; // |↑↓⟩→|↑↓⟩
+  Gr[6]  = u12r; Gi[6]  = u12i; // |↓↑⟩→|↑↓⟩
+  Gr[9]  = u12r; Gi[9]  = u12i; // |↑↓⟩→|↓↑⟩
+  Gr[10] = u11r; Gi[10] = u11i; // |↓↑⟩→|↓↑⟩
+  Gr[15] = emr; Gi[15] = emi;  // |↓↓⟩→|↓↓⟩
+  return [Gr, Gi];
+}
+
+/**
+ * Analytical two-site gate for ZZ Ising bond:
+ *   h = -J Sz⊗Sz  (diagonal gate)
+ */
+function isingGate(J, dt) {
+  const phi = J * dt / 4;
+  const c = Math.cos(phi), s = Math.sin(phi);
+  const Gr = new Float64Array(16), Gi = new Float64Array(16);
+  Gr[0]=c;  Gi[0]=s;   // |↑↑⟩: exp(+i phi)
+  Gr[5]=c;  Gi[5]=-s;  // |↑↓⟩: exp(-i phi)
+  Gr[10]=c; Gi[10]=-s; // |↓↑⟩: exp(-i phi)
+  Gr[15]=c; Gi[15]=s;  // |↓↓⟩: exp(+i phi)
+  return [Gr, Gi];
+}
+
+/**
+ * Full simulation.
+ * Uses double-buffered state arrays (no allocation per step).
+ * Second-order Suzuki-Trotter decomposition.
+ */
+function runSimulation({N, J, Delta, W, Gamma, model, initState, Tmax}) {
+  const dim    = 1 << N;
+  const dt     = 0.04;
+  const nSteps = Math.round(Tmax / dt);
+  const mid    = Math.floor((N - 1) / 2);  // midchain bond index
+
+  // Random disorder fields h_i ~ U[-W, W]
+  const dis = new Float64Array(N);
+  if (W > 0) for (let i = 0; i < N; i++) dis[i] = (Math.random()*2 - 1) * W;
+
+  // Double-buffered state: bufs[0] and bufs[1] each hold [re, im]
+  const bufs = [
+    [new Float64Array(dim), new Float64Array(dim)],
+    [new Float64Array(dim), new Float64Array(dim)]
+  ];
+  let cur = 0;
+
+  // Initialize state
+  const b0 = bufs[0];
+  if (initState === 'neel') {
+    let idx = 0;
+    for (let i = 1; i < N; i += 2) idx |= (1 << i);
+    b0[0][idx] = 1;
+  } else if (initState === 'allup') {
+    b0[0][0] = 1;
+  } else {  // domain wall: left half up, right half down
+    let idx = 0;
+    for (let i = Math.floor(N/2); i < N; i++) idx |= (1 << i);
+    b0[0][idx] = 1;
+  }
+  const re0 = bufs[0][0].slice(), im0 = bufs[0][1].slice();
+
+  // Apply a two-site gate G (4×4) at bond (bond, bond+1)
+  function gate2(bond, Gr, Gi) {
+    const nc = 1 - cur;
+    const [sr, si] = bufs[cur], [dr, di] = bufs[nc];
+    dr.fill(0); di.fill(0);
+    const mc = ~((1 << bond) | (1 << (bond + 1)));
+    for (let mask = 0; mask < dim; mask++) {
+      const r = sr[mask], ii = si[mask];
+      if (Math.abs(r) + Math.abs(ii) < 1e-16) continue;
+      const alpha = ((mask >> bond) & 1) * 2 + ((mask >> (bond+1)) & 1);
+      for (let beta = 0; beta < 4; beta++) {
+        const nm = (mask & mc) | ((beta>>1) << bond) | ((beta&1) << (bond+1));
+        const gi = beta*4 + alpha;
+        dr[nm] += Gr[gi]*r - Gi[gi]*ii;
+        di[nm] += Gr[gi]*ii + Gi[gi]*r;
+      }
+    }
+    cur = nc;
+  }
+
+  // Apply a single-site gate g (2×2) at site
+  function gate1(site, gre, gim) {
+    const nc = 1 - cur;
+    const [sr, si] = bufs[cur], [dr, di] = bufs[nc];
+    dr.fill(0); di.fill(0);
+    const mc = ~(1 << site);
+    for (let mask = 0; mask < dim; mask++) {
+      const r = sr[mask], ii = si[mask];
+      if (Math.abs(r) + Math.abs(ii) < 1e-16) continue;
+      const sp = (mask >> site) & 1;
+      for (let sn = 0; sn < 2; sn++) {
+        const nm = (mask & mc) | (sn << site);
+        const k  = sn*2 + sp;
+        dr[nm] += gre[k]*r - gim[k]*ii;
+        di[nm] += gre[k]*ii + gim[k]*r;
+      }
+    }
+    cur = nc;
+  }
+
+  // Diagonal disorder gate applied in-place (no buffer swap needed)
+  function applyDisorder() {
+    const [sr, si] = bufs[cur];
+    for (let site = 0; site < N; site++) {
+      const phi = dis[site] * dt / 2;
+      const c = Math.cos(phi), s = Math.sin(phi);
+      for (let mask = 0; mask < dim; mask++) {
+        const sp = (mask >> site) & 1;
+        const r  = sr[mask], ii = si[mask];
+        if (sp === 0) { sr[mask] = r*c + ii*s; si[mask] = ii*c - r*s; }   // exp(-i phi)
+        else          { sr[mask] = r*c - ii*s; si[mask] = r*s  + ii*c; }  // exp(+i phi)
+      }
+    }
+  }
+
+  // Pre-compute gates
+  let Gr, Gi, hGr, hGi;
+  if (model === 'tfim') {
+    [Gr, Gi]   = isingGate(J, dt);
+    [hGr, hGi] = isingGate(J, dt/2);
+  } else {
+    [Gr, Gi]   = xxzGate(J, Delta, dt);
+    [hGr, hGi] = xxzGate(J, Delta, dt/2);
+  }
+  // Transverse field single-site gate: exp(i Gamma dt Sx) = cos(θ)I + i sin(θ) σ_x
+  const th    = Gamma * dt / 2;
+  const tfGre = [Math.cos(th), 0, 0, Math.cos(th)];
+  const tfGim = [0, Math.sin(th), Math.sin(th), 0];
+
+  // One Trotter step
+  function step() {
+    if (model === 'tfim') {
+      // 2nd order: H_ZZ(dt/2) H_X(dt) H_ZZ(dt/2)
+      for (let b = 0; b < N-1; b += 2) gate2(b, hGr, hGi);
+      for (let b = 1; b < N-1; b += 2) gate2(b, hGr, hGi);
+      for (let i = 0; i < N; i++)       gate1(i, tfGre, tfGim);
+      for (let b = 0; b < N-1; b += 2) gate2(b, hGr, hGi);
+      for (let b = 1; b < N-1; b += 2) gate2(b, hGr, hGi);
+    } else {
+      // 2nd order: H_even(dt/2) H_odd(dt) H_even(dt/2) + disorder
+      for (let b = 0; b < N-1; b += 2) gate2(b, hGr, hGi);
+      for (let b = 1; b < N-1; b += 2) gate2(b, Gr, Gi);
+      for (let b = 0; b < N-1; b += 2) gate2(b, hGr, hGi);
+      if (W > 0) applyDisorder();
+    }
+  }
+
+  // Collect ~80 samples across total time
+  const every = Math.max(1, Math.floor(nSteps / 80));
+  const res = { times: [], S_mid: [], L: [], mag: [], S_prof: [] };
+
+  function measure(t) {
+    const [re, im] = bufs[cur];
+    res.times.push(+t.toFixed(3));
+    res.S_mid.push(vonNeumannS(re, im, N, mid));
+    res.L.push(echoVal(re0, im0, re, im));
+    res.mag.push(localMag(re, im, N));
+    // Save sparse entropy profiles (up to 12 snapshots)
+    if (res.S_prof.length < 12)
+      res.S_prof.push({
+        t: +t.toFixed(2),
+        prof: Array.from({length: N-1}, (_, b) => vonNeumannS(re, im, N, b))
+      });
+  }
+
+  measure(0);
+  for (let s = 0; s < nSteps; s++) {
+    step();
+    if ((s+1) % every === 0 || s === nSteps-1) measure((s+1) * dt);
+  }
+  return res;
+}
+
+// ================================================================
+// UI STATE & CONTROLS
+// ================================================================
+
+let currentModel = 'xxz';
+let currentState = 'neel';
+let charts       = {};
+
+function selectModel(el) {
+  document.querySelectorAll('[data-model]').forEach(e => e.classList.remove('active-v'));
+  el.classList.add('active-v');
+  currentModel = el.dataset.model;
+  document.getElementById('rowDelta').style.display = currentModel === 'tfim' ? 'none' : '';
+  document.getElementById('rowW').style.display     = currentModel === 'mbl'  ? '' : 'none';
+  document.getElementById('rowGamma').style.display = currentModel === 'tfim' ? '' : 'none';
+}
+
+function selectState(el) {
+  document.querySelectorAll('[data-state]').forEach(e => e.classList.remove('active-c'));
+  el.classList.add('active-c');
+  currentState = el.dataset.state;
+}
+
+function updateLabel(key) {
+  const v = parseFloat(document.getElementById('sl' + key).value);
+  const fmts = {
+    N:     v => v + ' spins',
+    J:     v => v.toFixed(2),
+    Delta: v => v.toFixed(2),
+    W:     v => v.toFixed(2),
+    Gamma: v => v.toFixed(2),
+    Tmax:  v => v.toFixed(1) + ' ℏ/J'
+  };
+  document.getElementById('lbl' + key).textContent = fmts[key](v);
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  const map = { ent: 'panelEnt', spin: 'panelSpin', los: 'panelLos' };
+  document.getElementById(map[name]).classList.add('active');
+}
+
+function getParams() {
+  return {
+    N:         parseInt(document.getElementById('slN').value),
+    J:         parseFloat(document.getElementById('slJ').value),
+    Delta:     parseFloat(document.getElementById('slDelta').value),
+    W:         parseFloat(document.getElementById('slW').value),
+    Gamma:     parseFloat(document.getElementById('slGamma').value),
+    Tmax:      parseFloat(document.getElementById('slTmax').value),
+    model:     currentModel,
+    initState: currentState,
+  };
+}
+
+// ================================================================
+// CHART BUILDING
+// ================================================================
+
+const CLR = {
+  violet:'#a78bfa', cyan:'#22d3ee', amber:'#fbbf24',
+  green:'#34d399', red:'#f87171', surf:'#0c1228', border:'#1a2744', muted:'#64748b'
+};
+
+const PROF_COLORS = [
+  CLR.violet, CLR.cyan, CLR.amber, CLR.green, CLR.red,
+  '#ec4899', '#f97316', '#a3e635', '#60a5fa', '#e879f9', '#34d399', '#fb923c'
+];
+
+function baseOpts(xLabel, yLabel, extra = {}) {
+  return {
+    responsive: true,
+    animation: { duration: 250 },
+    plugins: {
+      legend: { labels: { color: CLR.muted, font: {size:11}, boxWidth:14 } }
+    },
+    scales: {
+      x: {
+        ticks: { color: CLR.muted, font: {size:10} },
+        grid:  { color: CLR.border + '88' },
+        title: { display: true, text: xLabel, color: CLR.muted, font: {size:11} }
+      },
+      y: {
+        ticks: { color: CLR.muted, font: {size:10} },
+        grid:  { color: CLR.border + '88' },
+        title: { display: true, text: yLabel, color: CLR.muted, font: {size:11} }
+      }
+    },
+    ...extra
+  };
+}
+
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+function buildCharts(res, N) {
+  const labels  = res.times;
+  const volLaw  = Math.log(2) * Math.floor(N / 2);
+
+  // ── 1. Entanglement entropy S(t) ──────────────────────────────
+  destroyChart('ent');
+  charts['ent'] = new Chart(document.getElementById('chartEnt'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'S_mid(t)',
+          data: res.S_mid,
+          borderColor: CLR.violet,
+          backgroundColor: CLR.violet + '33',
+          borderWidth: 2, pointRadius: 0, fill: true, tension: 0.3
+        },
+        {
+          label: 'Vol-law bound (N/2)·ln2',
+          data: labels.map(() => volLaw),
+          borderColor: CLR.amber,
+          borderWidth: 1, borderDash: [5, 4],
+          pointRadius: 0, fill: false
+        }
+      ]
+    },
+    options: baseOpts('Time (ℏ/J)', 'Entropy S')
+  });
+
+  // ── 2. Entropy profile S(bond) ────────────────────────────────
+  destroyChart('prof');
+  const bondLabels    = Array.from({length: N-1}, (_, i) => i);
+  const profDatasets  = res.S_prof.map((snap, i) => ({
+    label: 't = ' + snap.t,
+    data:  snap.prof,
+    borderColor: PROF_COLORS[i % PROF_COLORS.length],
+    borderWidth: 1.8, pointRadius: 3, tension: 0.3, fill: false
+  }));
+  charts['prof'] = new Chart(document.getElementById('chartProf'), {
+    type: 'line',
+    data: { labels: bondLabels, datasets: profDatasets },
+    options: baseOpts('Bond index', 'S(bond)')
+  });
+
+  // ── 3. Spacetime heatmap (pixel canvas) ──────────────────────
+  drawHeatmap(res.mag, N);
+
+  // ── 4. Final-time magnetization (bar chart) ───────────────────
+  destroyChart('magf');
+  const finalMag = res.mag[res.mag.length - 1];
+  charts['magf'] = new Chart(document.getElementById('chartMagFinal'), {
+    type: 'bar',
+    data: {
+      labels: Array.from({length: N}, (_, i) => 'Site ' + i),
+      datasets: [{
+        label: '⟨Sz⟩ at t = ' + res.times.at(-1).toFixed(1),
+        data:  finalMag.map(v => +v.toFixed(4)),
+        backgroundColor: finalMag.map(v => {
+          if (v >= 0) {
+            const t = 2*v;
+            return `rgba(220,${Math.round(220*(1-t))},${Math.round(220*(1-t))},0.85)`;
+          }
+          const t = -2*v;
+          return `rgba(${Math.round(220*(1-t))},${Math.round(220*(1-t))},220,0.85)`;
+        }),
+        borderWidth: 0
+      }]
+    },
+    options: baseOpts('Site', '⟨Sz⟩', {
+      scales: {
+        x: baseOpts('Site','').scales.x,
+        y: { ...baseOpts('','⟨Sz⟩').scales.y, min: -0.6, max: 0.6 }
+      }
+    })
+  });
+
+  // ── 5. Loschmidt echo L(t) ────────────────────────────────────
+  destroyChart('los');
+  charts['los'] = new Chart(document.getElementById('chartLos'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'L(t)',
+        data: res.L.map(v => +v.toFixed(5)),
+        borderColor: CLR.green,
+        backgroundColor: CLR.green + '22',
+        borderWidth: 2, pointRadius: 0, fill: true, tension: 0.3
+      }]
+    },
+    options: baseOpts('Time (ℏ/J)', 'L(t)', {
+      scales: {
+        x: baseOpts('Time (ℏ/J)','').scales.x,
+        y: { ...baseOpts('','L(t)').scales.y, min: 0, max: 1.05 }
+      }
+    })
+  });
+
+  // ── 6. Return rate r(t) = -ln L / N ──────────────────────────
+  destroyChart('rr');
+  charts['rr'] = new Chart(document.getElementById('chartRR'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'r(t) = -ln L / N',
+        data: res.L.map(v => +(-Math.log(Math.max(v, 1e-10)) / N).toFixed(5)),
+        borderColor: CLR.cyan,
+        borderWidth: 2, pointRadius: 0, fill: false, tension: 0.3
+      }]
+    },
+    options: baseOpts('Time (ℏ/J)', 'r(t)')
+  });
+}
+
+function drawHeatmap(mag, N) {
+  const canvas = document.getElementById('heatCanvas');
+  const nT = mag.length;
+  const dispW = Math.min(520, N * 56);
+  const dispH = Math.min(200, nT * 3);
+  canvas.width  = N;
+  canvas.height = nT;
+  canvas.style.width  = dispW + 'px';
+  canvas.style.height = dispH + 'px';
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(N, nT);
+  for (let ti = 0; ti < nT; ti++) {
+    for (let si = 0; si < N; si++) {
+      const m = mag[ti][si]; // range [-0.5, 0.5]
+      let r, g, b;
+      if (m >= 0) {
+        const t = 2 * m;
+        r = 220; g = Math.round(220*(1-t)); b = Math.round(220*(1-t));
+      } else {
+        const t = -2 * m;
+        r = Math.round(220*(1-t)); g = Math.round(220*(1-t)); b = 220;
+      }
+      const idx = (ti * N + si) * 4;
+      img.data[idx]=r; img.data[idx+1]=g; img.data[idx+2]=b; img.data[idx+3]=255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ================================================================
+// MAIN RUN
+// ================================================================
+
+function startSim() {
+  const btn   = document.getElementById('runBtn');
+  const prog  = document.getElementById('progress');
+  const info  = document.getElementById('simInfo');
+  const empty = document.getElementById('emptyState');
+
+  btn.disabled    = true;
+  btn.textContent = '⏳ Simulating…';
+  prog.style.display = 'block';
+  info.textContent = '';
+
+  const params = getParams();
+
+  // Defer so UI repaints the "Simulating…" state before blocking
+  setTimeout(() => {
+    try {
+      const t0  = performance.now();
+      const res = runSimulation(params);
+      const ms  = (performance.now() - t0).toFixed(0);
+
+      empty.style.display = 'none';
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panelEnt').classList.add('active');
+      document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+
+      buildCharts(res, params.N);
+
+      info.innerHTML =
+        `Steps sampled: ${res.times.length}<br>` +
+        `S_mid(T) = ${res.S_mid.at(-1).toFixed(4)}<br>` +
+        `L(T) = ${res.L.at(-1).toFixed(4)}<br>` +
+        `Runtime: ${ms} ms`;
+
+    } catch (e) {
+      info.textContent = 'Error: ' + e.message;
+      console.error(e);
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = '▶ Run Simulation';
+      prog.style.display = 'none';
+    }
+  }, 30);
+}
+
+// Chart.js global defaults
+Chart.defaults.color       = '#64748b';
+Chart.defaults.borderColor = '#1a2744';
+</script>
+</body>
+</html>
